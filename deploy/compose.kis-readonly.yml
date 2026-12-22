@@ -1,0 +1,11 @@
+# Explicit opt-in only, after account/terms/budget approval. Base DEMO stays separate.
+# This file alone does not enable KIS. Credentials remain in a read-only local mount.
+services:
+  backend:
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/secrets/kis.properties
+    volumes:
+      - ./application-local-kis.properties:/run/secrets/kis.properties:ro
+    networks: [data, web, kis_egress]
+networks:
+  kis_egress: {}

@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validKisTick,validKisBook,createKisMetrics,countKisMetric,KIS_METRICS,kisRejection,createKisRejections,countKisRejection,KIS_REASONS} from '../src/utils/kis.ts';
+import {ChartBuffer,dailySma,seoulDay} from '../src/utils/chart.ts';
+const now=Date.parse('2026-11-25T01:00:00Z');
+test('telemetry separates reception acceptance and rendering without payload',()=>{const m=createKisMetrics(now);countKisMetric(m,'tradeReceived');countKisMetric(m,'tradeReceived');countKisMetric(m,'tradeAccepted');countKisMetric(m,'tradeReactCommits');assert.equal(m.counts.tradeReceived,2);assert.equal(m.counts.tradeAccepted,1);assert.equal(m.counts.bookReceived,0);assert.deepEqual(Object.keys(m.counts),[...KIS_METRICS]);assert.equal(JSON.stringify(m).includes('price'),false);});
+test('telemetry cannot grow labels from untrusted payload',()=>{const m=createKisMetrics();countKisMetric(m,'unknown-private-payload');countKisMetric(m,'__proto__');assert.equal(Object.keys(m.counts).length,KIS_METRICS.length);assert.equal(JSON.stringify(m).includes('private'),false);});
+test('telemetry saturates safely',()=>{const m=createKisMetrics();m.counts.tradeReceived=Number.MAX_SAFE_INTEGER;countKisMetric(m,'tradeReceived');assert.equal(m.counts.tradeReceived,Number.MAX_SAFE_INTEGER);});
+const q={code:'005930',source:'KIS',price:100,sourceTime:now,receivedAt:now,cumulativeVolume:1000,valid:true,generation:'synthetic',marketState:'TRADING_DAY_UNCONFIRMED'};
+test('valid synthetic KIS trade',()=>assert.equal(validKisTick(q,'005930',now),true));
+for(const [name,change] of Object.entries({demo:{source:'DEMO'},symbol:{code:'000660'},zero:{price:0},negative:{price:-1},old:{sourceTime:now-20001},future:{sourceTime:now+2001},negativeVolume:{cumulativeVolume:-1},invalid:{valid:false},missingGeneration:{generation:''}}))test('reject '+name,()=>assert.equal(validKisTick({...q,...change},'005930',now),false));
+const bar={time:now,open:100,high:101,low:99,close:101,volume:10,volumeProvenance:'PROVIDER_INTERVAL',complete:true,firstSourceTime:now,lastSourceTime:now,lastVolume:0,provenance:'RECORDED'};
+test('KIS history cannot enter DEMO buffer',()=>assert.equal(new ChartBuffer('005930','DEMO').merge({code:'005930',mode:'LIVE',source:'LIVE',interval:'1m',generation:'fixture',status:'OK',bars:[bar]},now),false));
+test('REST plus observed interval does not sum cumulative volume',()=>{const b=new ChartBuffer('005930','LIVE');const h={code:'005930',mode:'LIVE',source:'LIVE',interval:'1m',generation:'fixture',status:'OK',bars:[bar]};assert.equal(b.merge(h,now),true);assert.equal(b.merge({...h,bars:[{...bar,close:102,high:102,lastSourceTime:now+1000,lastVolume:10000,volume:3,volumeProvenance:'OBSERVED_PARTIAL'}]},now+1000),true);assert.equal(b.values()[0].volume,3);assert.equal(b.values()[0].high,102);assert.equal(b.merge(h,now+1000),true);assert.equal(b.values()[0].close,102);});
+for(const period of [5,10,20,60,120])test('independent real daily SMA '+period,()=>{const rows=Array.from({length:120},(_,i)=>({...bar,time:seoulDay(now)-(119-i)*86400000,close:i+1}));const result=dailySma(rows,period).at(-1).value;assert.ok(Math.abs(result-(241-period)/2)<1e-8);});
+test('insufficient daily history has no SMA120',()=>assert.deepEqual(dailySma([bar],120),[]));
+
+const book={code:'005930',source:'KIS',sourceTime:now,receivedAt:now,askLevels:Array.from({length:10},()=>({price:'100',quantity:'10'})),bidLevels:Array.from({length:10},()=>({price:'99',quantity:'20'}))};
+test('valid KIS book',()=>assert.equal(validKisBook(book,'005930',now),true));
+for(const [name,change] of Object.entries({missing:{askLevels:undefined},short:{bidLevels:[]},negative:{askLevels:Array.from({length:10},()=>({price:-1,quantity:1}))},stale:{sourceTime:now-20001},other:{code:'000660'}}))test('reject book '+name,()=>assert.equal(validKisBook({...book,...change},'005930',now),false));
+
+const envelope={...q,environment:'REAL',market:'KRX',channel:'TRADE',generation:'epoch-2',sequence:2};
+const check=(v,last=null)=>kisRejection(v,'TRADE','005930','REAL','epoch-2',last,now);
+test('PAPER A accepts server event envelope',()=>assert.equal(check(envelope),null));
+for(const [reason,change] of Object.entries({GENERATION:{generation:'epoch-1'},SOURCE:{environment:'VIRTUAL'},SYMBOL:{code:'000660'},INVALID_FIELD:{sequence:1.5},STALE:{sourceTime:now-20001},FUTURE:{receivedAt:now+2001},CONTRACT:{channel:'ORDERBOOK'}}))test('PAPER A reason '+reason,()=>assert.equal(check({...envelope,...change}),reason));
+test('earlier sequence rejected before overwriting',()=>assert.equal(check(envelope,{sequence:3,sourceTime:now}),'SEQUENCE'));
+test('exact sequence repeat categorized',()=>assert.equal(check(envelope,{sequence:2,sourceTime:now}),'DUPLICATE'));
+test('older provider timestamp with new sequence rejected',()=>assert.equal(check({...envelope,sourceTime:now-1},{sequence:1,sourceTime:now}),'OLDER_TIME'));
+test('same-second normal executions remain distinct',()=>assert.equal(check({...envelope,cumulativeVolume:1005},{sequence:1,sourceTime:now}),null));
+test('same-second changed book quantity accepted',()=>assert.equal(kisRejection({...book,...envelope,channel:'ORDERBOOK'},'ORDERBOOK','005930','REAL','epoch-2',{sequence:1,sourceTime:now},now),null));
+test('missing authoritative epoch cannot bootstrap from payload',()=>assert.equal(kisRejection(envelope,'TRADE','005930','REAL',null,null,now),'GENERATION'));
+test('unknown JSON is fixed invalid category',()=>assert.equal(check(null),'INVALID_FIELD'));
+test('rejections use bounded labels and contain no prices',()=>{const c=createKisRejections();countKisRejection(c,'GENERATION');countKisRejection(c,'untrusted');assert.deepEqual(Object.keys(c),[...KIS_REASONS]);assert.equal(c.GENERATION,1);assert.equal(JSON.stringify(c).includes('price'),false);});
+test('render batching need not drop minute events',()=>{let adopted=0,volume=0;let last=null;for(let i=1;i<=50;i++){const e={...envelope,sequence:i,cumulativeVolume:1000+i};assert.equal(check(e,last),null);last={sequence:i,sourceTime:now};adopted++;volume++;}const renders=1;assert.equal(adopted,50);assert.equal(volume,50);assert.ok(renders<adopted);});
+test('backwards generation cannot reset newer cursor',()=>assert.equal(check({...envelope,generation:'epoch-1',sequence:999},{sequence:5,sourceTime:now}),'GENERATION'));
+test('new feed generation does not retain prior observed minute volume',()=>{const b=new ChartBuffer('005930','LIVE');b.merge({code:'005930',mode:'LIVE',source:'LIVE',interval:'1m',generation:'rest',status:'OK',bars:[bar]},now);assert.equal(b.mergeKisBar({...bar,feedGeneration:'a',volume:10,volumeProvenance:'OBSERVED_PARTIAL'},'rest',now),true);assert.equal(b.mergeKisBar({...bar,feedGeneration:'b',volume:2,volumeProvenance:'OBSERVED_PARTIAL'},'rest',now),true);assert.equal(b.values()[0].volume,2);});

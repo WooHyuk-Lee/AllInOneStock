@@ -1,0 +1,74 @@
+HELP.md
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+# PHASE 01: local credentials, generated assets and private data
+.env
+.env.*
+!.env.example
+application-secret*
+application-local*
+!application-secret.example.yml
+api_key.txt
+*credentials*.json
+*.pem
+*.key
+*.p12
+*.pfx
+data/
+db_data/
+dumps/
+backups/
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.backup
+logs/
+*.log
+.gradle/
+build/
+out/
+node_modules/
+dist/
+# Versioned migration scripts contain schema only.
+!src/main/resources/db/migration/*.sql
+
+# Existing local Compose credentials are preserved, never staged.
+/docker-compose.yml
+
+!src/test/resources/paper_positions_test.sql

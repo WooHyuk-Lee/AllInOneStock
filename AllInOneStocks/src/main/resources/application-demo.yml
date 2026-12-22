@@ -1,0 +1,12 @@
+# For a new *_demo database, deploy/compose.demo.yml mounts the V0 through V10 initialization scripts.
+# Supply datasource/JWT externally; no actual KIS credential is needed.
+market:
+  mode: DEMO
+  crawler:
+    enabled: false
+kis:
+  websocket:
+    enabled: false
+  app-key: demo-unused
+  app-secret: demo-unused
+  base-url: http://127.0.0.1:9

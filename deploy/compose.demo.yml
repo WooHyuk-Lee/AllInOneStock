@@ -1,0 +1,77 @@
+# Use a NEW explicit project name. No fixed container names/external volumes/host DB mounts.
+x-log-policy: &bounded-log
+  driver: json-file
+  options: {max-size: '10m', max-file: '3'}
+services:
+  mysql:
+    logging: *bounded-log
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: allinone_demo
+      MYSQL_USER: demo
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run scripts/init_demo.py}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run scripts/init_demo.py}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ../AllInOneStocks/src/main/resources/db/migration/V0__baseline.sql:/docker-entrypoint-initdb.d/00-baseline.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V1__users_role.sql:/docker-entrypoint-initdb.d/01-role.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V2__order_idempotency.sql:/docker-entrypoint-initdb.d/02-idempotency.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V3__paper_ledger.sql:/docker-entrypoint-initdb.d/03-paper.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V4__paper_quote_policy.sql:/docker-entrypoint-initdb.d/04-quote-policy.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V5__paper_schedule_checks.sql:/docker-entrypoint-initdb.d/05-schedule-checks.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V8__paper_positions.sql:/docker-entrypoint-initdb.d/08-paper-positions.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V9__paper_watchlist_and_fill_search.sql:/docker-entrypoint-initdb.d/09-paper-features.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V10__paper_market_continuity.sql:/docker-entrypoint-initdb.d/10-paper-continuity.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V7__stock_catalog.sql:/docker-entrypoint-initdb.d/07-stock-catalog.sql:ro
+      - ../AllInOneStocks/src/main/resources/db/migration/V6__order_history_index.sql:/docker-entrypoint-initdb.d/06-order-history-index.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -udemo -Dallinone_demo -N -e "SELECT idempotency_key FROM orders LIMIT 0" >/dev/null 2>&1']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    mem_limit: 768m
+    networks: [data]
+  redis:
+    logging: *bounded-log
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, 'yes', --maxmemory, 96mb, --maxmemory-policy, allkeys-lru]
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 160m
+    networks: [data]
+  backend:
+    logging: *bounded-log
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    environment:
+      SERVICE_SURFACE: DEMO
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run scripts/init_demo.py}
+      JWT_SECRET: ${JWT_SECRET:?Run scripts/init_demo.py}
+      DEMO_ORIGIN: http://localhost:${DEMO_PORT:-18088},http://127.0.0.1:${DEMO_PORT:-18088}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    mem_limit: 768m
+    networks: [data, web]
+  frontend:
+    logging: *bounded-log
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    ports: ['127.0.0.1:${DEMO_PORT:-18088}:8080']
+    depends_on:
+      backend: {condition: service_healthy}
+    mem_limit: 96m
+    networks: [web, edge]
+networks:
+  data: {internal: true}
+  web: {internal: true}
+  edge: {} # Only Nginx joins the host-published network.
+volumes:
+  mysql_data:
+  redis_data:

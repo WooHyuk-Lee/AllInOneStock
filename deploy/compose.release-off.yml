@@ -1,0 +1,17 @@
+# Start reviewed local images with: docker compose ... up --no-build --pull never --wait
+services:
+  mysql:
+    image: ${MYSQL_RELEASE_IMAGE:?Select the reviewed MySQL 8 image}
+    restart: unless-stopped
+  redis:
+    image: ${REDIS_RELEASE_IMAGE:?Select the reviewed Redis 7 image}
+    restart: unless-stopped
+  backend:
+    image: ${BACKEND_RELEASE_IMAGE:?Select the reviewed backend image}
+    restart: unless-stopped
+    environment:
+      SERVICE_SURFACE: PAPER
+      KIS_READONLY_ENABLED: "false"
+  frontend:
+    image: ${FRONTEND_RELEASE_IMAGE:?Select the reviewed frontend image}
+    restart: unless-stopped

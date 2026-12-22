@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { ChartBuffer, dailySma, SMA_PERIODS, seoulDay, virtualTradingDay, simulatedVolume, CumulativeVolume, chartDate } from "../src/utils/chart.ts";
+let passed=0;
+const check=(name,fn)=>{fn();passed++;console.log("PASS "+name);};
+const monday=Date.parse("2026-11-23T00:00:00Z");
+const quote=(t,p=100,extra={})=>({code:"D00001",source:"DEMO",generation:"a",price:p,sourceTime:t,receivedAt:t,valid:true,volume:t-monday+1,...extra});
+const bar=(t,close)=>({time:seoulDay(t),open:close,high:close,low:close,close,firstSourceTime:t,lastSourceTime:t,lastVolume:1,provenance:"SIMULATED",volume:0,volumeProvenance:"SIMULATED"});
+const history=(bars,extra={})=>({code:"D00001",mode:"DEMO",source:"DEMO",interval:"1d",generation:"a",status:"OK",bars,...extra});
+const days=[];
+for(let t=monday-400*86400000;days.length<240;t+=86400000)if(virtualTradingDay(t))days.push(bar(t,days.length+1));
+for(const n of SMA_PERIODS){
+ check(`SMA${n} exact arithmetic`,()=>{const r=dailySma(days,n);assert.equal(r.length,241-n);assert.ok(Math.abs(r[0].value-(n+1)/2)<1e-9);assert.ok(Math.abs(r.at(-1).value-(481-n)/2)<1e-9);});
+ check(`SMA${n} insufficient omitted`,()=>assert.deepEqual(dailySma(days.slice(0,n-1),n),[]));
+}
+check("warm-up covers first visible candle",()=>assert.ok(dailySma(days,120).some(p=>p.time===days[195].time)));
+check("missing holidays are not fabricated or counted",()=>{const rows=[days[0],days[1],days[5],days[9],days[20]];const r=dailySma(rows,5);assert.equal(r.length,1);assert.equal(r[0].time,days[20].time);assert.equal(r[0].value,8);});
+check("invalid closes excluded and zero not invented",()=>assert.deepEqual(dailySma([bar(monday,0),bar(monday+86400000,100)],2),[]));
+check("Seoul day crosses UTC at 15h",()=>assert.equal(seoulDay(monday),Date.parse("2026-11-22T15:00:00Z")));
+check("Seoul label shows correct day",()=>assert.match(chartDate(seoulDay(monday)),/23/));
+check("daily OHLC realtime provisional",()=>{const b=new ChartBuffer("D00001","DEMO","1d");[100,120,90,110].forEach((p,i)=>b.accept(quote(monday+i*1000,p),monday+4000));const x=b.values()[0];assert.deepEqual([x.open,x.high,x.low,x.close,x.complete],[100,120,90,110,false]);});
+check("weekend does not fabricate daily bar",()=>{const b=new ChartBuffer("D00001","DEMO","1d");assert.equal(b.accept(quote(monday-86400000,100,{volume:1}),monday-86400000),null);});
+check("daily sorted merged and bounded",()=>{const b=new ChartBuffer("D00001","DEMO","1d");assert.ok(b.merge(history([...days].reverse()),monday));assert.equal(b.values().length,240);assert.equal(b.values()[0].time,days[0].time);assert.equal(b.merge(history([...days,days[0]]),monday),false);});
+check("wrong interval rejected",()=>{const b=new ChartBuffer("D00001","DEMO","1d");assert.equal(b.merge(history([],{interval:"1m"}),monday),false);});
+check("volume deterministic nonnegative and duplicate safe",()=>{const b=new ChartBuffer("D00001","DEMO");b.accept(quote(monday),monday);b.accept(quote(monday+1000),monday+1000);const v=b.values()[0].volume;assert.equal(v,simulatedVolume("D00001",Math.floor(monday/60000)*60000,monday+1000));b.accept(quote(monday+1000),monday+1000);assert.equal(b.values()[0].volume,v);});
+check("late snapshot cannot double interval volume",()=>{const b=new ChartBuffer("D00001","DEMO","1d");b.accept(quote(monday+1000),monday+1000);const v=b.values()[0].volume;b.merge(history([bar(monday,100)]),monday+1000);assert.equal(b.values()[0].volume,v);});
+check("missing volume distinct from true zero",()=>{const b=new ChartBuffer("D00001","DEMO","1d");b.merge(history([bar(monday,100)]),monday);assert.equal(b.values()[0].volume,0);const c=new ChartBuffer("D00001","LIVE");c.accept(quote(monday,100,{source:"LIVE"}),monday);assert.equal(c.values()[0].volume,null);});
+check("counter deltas duplicates and reversals",()=>{const c=new CumulativeVolume();assert.equal(c.accept(monday,100,"a"),null);assert.equal(c.accept(monday+1000,110,"a"),10);assert.equal(c.accept(monday+1000,110,"a"),null);assert.equal(c.accept(monday,999,"a"),null);assert.equal(c.accept(monday+2000,113,"a"),3);});
+check("counter reset session and invalid input",()=>{const c=new CumulativeVolume();c.accept(monday,100,"a");assert.equal(c.accept(monday+1000,1,"a"),null);assert.equal(c.accept(monday+2000,4,"a"),3);assert.equal(c.accept(monday+3000,10,"b"),null);assert.equal(c.accept(monday+4000,-1,"b"),null);assert.equal(c.accept(monday+5000,12,"b"),2);});
+check("generation reset retains no prior daily data",()=>{const b=new ChartBuffer("D00001","DEMO","1d");b.merge(history(days),monday);assert.equal(b.accept(quote(monday,100,{generation:"b"}),monday).reset,true);assert.equal(b.values().length,1);assert.equal(b.merge(history(days),monday),false);});
+console.log(JSON.stringify({passed,failed:0}));

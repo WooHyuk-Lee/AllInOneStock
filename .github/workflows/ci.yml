@@ -1,0 +1,302 @@
+name: DEMO verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: demo-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  financial-mysql:
+    name: Dedicated MySQL / ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: RecoveryMysqlTest
+            selector: RECOVERY_MYSQL_PROJECT
+          - suite: ContinuityMysqlTest
+            selector: CONTINUITY_MYSQL_PROJECT
+          - suite: FinalProfileMysqlTest
+            selector: FINAL_MYSQL_PROJECT
+          - suite: ContinuousPaperMysqlTest
+            selector: CONTINUOUS_MYSQL_PROJECT
+    env:
+      PROJECT: aio-ci-${{ github.run_id }}
+      SUITE: ${{ matrix.suite }}
+      SELECTOR: ${{ matrix.selector }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run the selected suite on its own fresh V10 database
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/init_demo.py
+          compose=(docker compose --env-file deploy/.env -p "$PROJECT" -f deploy/compose.demo.yml)
+          if docker volume inspect "${PROJECT}_mysql_data" >/dev/null 2>&1; then exit 1; fi
+          "${compose[@]}" up -d --wait --wait-timeout 180 mysql
+          cid=$("${compose[@]}" ps -q mysql)
+          db_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$cid")
+          echo "$db_ip mysql" | sudo tee -a /etc/hosts >/dev/null
+          printf "CREATE TABLE recovery_test_identity (id VARCHAR(80) PRIMARY KEY); INSERT INTO recovery_test_identity VALUES ('%s');" "$PROJECT" |
+            docker exec -i "$cid" sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -udemo allinone_demo'
+          source deploy/.env
+          export MYSQL_PASSWORD
+          export "$SELECTOR=$PROJECT"
+          cd AllInOneStocks
+          sh gradlew --no-daemon test --tests "com.lee.AllInOneStocks.kis.$SUITE"
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          suite = 'com.lee.AllInOneStocks.kis.' + os.environ['SUITE']
+          results = ET.parse(Path('build/test-results/test') / ('TEST-' + suite + '.xml')).getroot()
+          assert results.attrib['name'] == suite and int(results.attrib['tests']) >= 1
+          assert all(results.attrib[key] == '0' for key in ('failures', 'errors', 'skipped'))
+          print(suite, results.attrib['tests'], 'passed on dedicated MySQL')
+          PY
+      - name: Archive dedicated JUnit result
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mysql-${{ matrix.suite }}
+          path: AllInOneStocks/build/test-results/test/TEST-com.lee.AllInOneStocks.kis.${{ matrix.suite }}.xml
+          if-no-files-found: error
+          retention-days: 7
+  build-and-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PAPER_TEST_PROJECT: aio-ci-${{ github.run_id }}
+      PAPER_TEST_OUTPUT: ${{ github.workspace }}/artifacts/paper
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: allinonestocks-front/package-lock.json
+      - name: Publication selection and secret checks
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_publication_audit.py'
+          python3 scripts/publication_audit.py --output artifacts/audit
+      - name: Verify identity on the Linux runner filesystem
+        env:
+          REQUIRE_CASE_DISTINCT: "1"
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_gate_b_mounts.py' -v
+          python3 -B -m unittest discover -s scripts -p 'test_gate_b_recovery.py' -v
+          python3 -B -m unittest discover -s scripts -p 'test_final_registration.py' -v
+          python3 -B -m unittest discover -s scripts -p 'test_paper_final_budget.py' -v
+          python3 -B -m unittest discover -s scripts -p 'test_paper_continuous_binding.py' -v
+      - name: H2 and unit tests / bootJar
+        working-directory: AllInOneStocks
+        run: sh gradlew --no-daemon test bootJar
+      - name: Install locked frontend dependencies
+        working-directory: allinonestocks-front
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript and production bundle
+        working-directory: allinonestocks-front
+        run: npm run build
+      - name: ESLint
+        working-directory: allinonestocks-front
+        run: npm run lint
+      - name: Chart, money formatting and insights regressions
+        shell: bash
+        working-directory: allinonestocks-front
+        run: |
+          mkdir -p ../artifacts/frontend
+          npm run test:chart | tee ../artifacts/frontend/chart-tests.log
+          npm run test:format | tee ../artifacts/frontend/format-tests.log
+          npm run test:insights | tee ../artifacts/frontend/insights-tests.log
+          npm run test:kis | tee ../artifacts/frontend/kis-tests.log
+          npm run test:paper | tee ../artifacts/frontend/paper-tests.log
+      - name: Create disposable DEMO credentials
+        run: python3 scripts/init_demo.py
+      - name: Build and start isolated MySQL Redis DEMO
+        run: docker compose --env-file deploy/.env -p aio-ci-${{ github.run_id }} -f deploy/compose.demo.yml up -d --build --wait --wait-timeout 240
+      - name: Packaged KIS HTTPS regression (isolated loopback)
+        run: |
+          image=$(docker inspect --format '{{.Image}}' "${PAPER_TEST_PROJECT}-backend-1")
+          python3 scripts/kis_https_regression.py --image "$image" --output artifacts/kis-https.json
+      - name: Full image / HTTP / MySQL consistency smoke
+        run: |
+          python3 scripts/demo_smoke.py --output artifacts/demo
+          python3 scripts/stomp_smoke.py
+      - name: DEMO chart history API smoke
+        run: |
+          python3 scripts/chart_smoke.py --output artifacts/chart
+          python3 scripts/chart_indicators_smoke.py --base http://127.0.0.1:18088 --output artifacts/chart/indicators-results.json
+      - name: Economic API contracts (external providers disabled)
+        run: python3 scripts/insights_smoke.py --output artifacts/insights-results.json
+      - name: KIS read-only OFF contracts (no external calls)
+        run: python3 scripts/kis_readonly_smoke.py --output artifacts/kis-readonly-results.json
+      - name: Packaged WebSocket shutdown, unauthorized standard JAR and Gate B MySQL
+        run: python3 scripts/paper_gate_b_smoke.py
+      - name: Rehearse stopped backend bind mounts and stop marker on Linux Docker
+        env:
+          REQUIRE_CASE_DISTINCT: "1"
+        run: python3 -B scripts/paper_gate_b_mount_smoke.py
+      - name: Verify Flyway V10 fresh install and populated V2 through V9 upgrades
+        run: python3 scripts/paper_migration_smoke.py
+      - name: Inspect production JAR and start synthetic test provider
+        run: |
+          python3 scripts/paper_ci.py prepare
+          docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml -f deploy/compose.paper-test.yml up -d --wait --wait-timeout 180
+      - name: Quote simulation MySQL trades, vetoes and recovery
+        run: |
+          python3 scripts/paper_smoke.py --quote
+          docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml -f deploy/compose.paper-test.yml restart backend
+          docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml -f deploy/compose.paper-test.yml up -d --wait --wait-timeout 180
+          python3 scripts/paper_quote_restart.py
+      - name: Persistent schedule conflicts across account locks and two process restarts
+        run: |
+          python3 scripts/paper_schedule_smoke.py lock
+          for stage in restart-one restart-two; do
+            docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml -f deploy/compose.paper-test.yml restart backend
+            docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml -f deploy/compose.paper-test.yml up -d --wait --wait-timeout 180
+            python3 scripts/paper_schedule_smoke.py "$stage"
+          done
+      - name: PAPER MySQL trades, contracts, locks and rollback
+        run: python3 scripts/paper_smoke.py
+      - name: Restore standard backend and remove fixture mounts
+        run: docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml up -d --wait --wait-timeout 180
+      - name: Restart the application without changing volumes
+        run: |
+          docker compose --env-file deploy/.env -p aio-ci-${{ github.run_id }} -f deploy/compose.demo.yml restart backend
+          docker compose --env-file deploy/.env -p aio-ci-${{ github.run_id }} -f deploy/compose.demo.yml up -d --wait --wait-timeout 180
+          python3 scripts/demo_smoke.py --output artifacts/demo --resume
+          python3 scripts/paper_restart_smoke.py
+      - name: Multi-symbol positions, cross-symbol recovery and shared cash on MySQL
+        shell: bash
+        env:
+          PAPER_SEED_EMPTY_CATALOG: "true"
+        run: |
+          compose=(docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml)
+          printf '%s\n' 'services:' '  backend:' '    environment:' '      PAPER_FIXTURE_MULTI: "true"' > "$RUNNER_TEMP/multi.yml"
+          "${compose[@]}" -f deploy/compose.paper.yml -f deploy/compose.paper-test.yml -f "$RUNNER_TEMP/multi.yml" up -d --no-build --wait --wait-timeout 180
+          python3 -B scripts/paper_multisymbol_smoke.py
+          python3 -B scripts/paper_features_smoke.py
+          cat > "$RUNNER_TEMP/wire.yml" <<'YAML'
+          services:
+            backend:
+              entrypoint: ["java", "-XX:MaxRAMPercentage=65", "-Dloader.path=/fixture-classes", "-cp", "/app/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher", "--spring.config.location=file:/app/config.yml", "--spring.profiles.active=catalog-wire-fixture"]
+              environment:
+                KIS_READONLY_ENABLED: "true"
+                KIS_READONLY_MULTI_SYMBOL: "true"
+                PAPER_FINANCIAL_SYMBOLS: "005930,000660"
+                PAPER_POLICY: "QUOTE_SIMULATION"
+                KIS_READONLY_SESSION_SECONDS: "600"
+                KIS_READONLY_MULTI_MAX_CONNECTIONS: "2"
+                KIS_READONLY_APP_KEY: local-fixture
+                KIS_READONLY_APP_SECRET: local-fixture
+                KIS_READONLY_WEBSOCKET: "true"
+                KIS_READONLY_ALLOW_PLAINTEXT_WEBSOCKET: "true"
+                KIS_READONLY_REVIEW_SYMBOLS: "005930,000660"
+          YAML
+          "${compose[@]}" -f deploy/compose.paper.yml -f deploy/compose.paper-test.yml -f "$RUNNER_TEMP/wire.yml" up -d --no-build --wait --wait-timeout 180
+          python3 -B scripts/paper_wire_finance_smoke.py
+          printf '%s\n' '      KIS_READONLY_INFORMATION_BUDGET: "3"' >> "$RUNNER_TEMP/wire.yml"
+          (
+            original="$PAPER_TEST_PROJECT"
+            export PAPER_TEST_PROJECT="${original}8" DEMO_PORT=18178
+            # A first-claim test needs its own database, including its issuance history.
+            for volume in mysql_data redis_data; do
+              if docker volume inspect "${PAPER_TEST_PROJECT}_$volume" >/dev/null 2>&1; then exit 1; fi
+            done
+            for service in backend frontend; do
+              image=$(docker inspect --format '{{.Image}}' "${original}-$service-1")
+              docker tag "$image" "${PAPER_TEST_PROJECT}-$service"
+            done
+            isolated=(docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml)
+            trap '"${isolated[@]}" down --timeout 20' EXIT
+            "${isolated[@]}" -f deploy/compose.paper.yml -f deploy/compose.paper-test.yml -f "$RUNNER_TEMP/wire.yml" up -d --no-build --wait --wait-timeout 180
+            python3 -B scripts/paper_readiness_smoke.py "$RUNNER_TEMP/wire.yml"
+          )
+          "${compose[@]}" up -d --no-build --wait --wait-timeout 180
+      - name: Verify DEMO dependency outages and same-key recovery
+        run: python3 -B scripts/demo_dependency_smoke.py
+      - name: Verify operations HTTP limits, log rotation settings and backup identity
+        run: |
+          docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml -f deploy/compose.operations.yml up -d --no-build --wait --wait-timeout 180
+          python3 -B scripts/ops_ci_smoke.py
+      - name: Verify loopback HTTPS, authentication and WSS origins
+        shell: bash
+        run: |
+          set -euo pipefail
+          tls_dir=$(mktemp -d)
+          export DEMO_TLS_CERT="$tls_dir/localhost.crt" DEMO_TLS_KEY="$tls_dir/localhost.key"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -keyout "$DEMO_TLS_KEY" -out "$DEMO_TLS_CERT" 2>/dev/null
+          nginx_uid=$(docker exec "${PAPER_TEST_PROJECT}-frontend-1" id -u)
+          sudo chown "$nginx_uid" "$DEMO_TLS_KEY"
+          sudo chmod 0400 "$DEMO_TLS_KEY"
+          compose=(docker compose --env-file deploy/.env -p "$PAPER_TEST_PROJECT" -f deploy/compose.demo.yml)
+          "${compose[@]}" -f deploy/compose.https.yml up -d --no-build --wait --wait-timeout 180
+          python3 -B scripts/demo_https_smoke.py --ca-file "$DEMO_TLS_CERT" --output artifacts/edge-https.json
+          "${compose[@]}" -f deploy/compose.https.yml -f deploy/compose.operations.yml up -d --no-build --wait --wait-timeout 180
+          python3 -B scripts/ops_ci_smoke.py --ca-file "$DEMO_TLS_CERT"
+      - name: Stop isolated services (retain volumes until disposable runner exits)
+        if: always()
+        run: |
+          if [ -f deploy/.env ]; then
+            docker compose --env-file deploy/.env -p aio-ci-${{ github.run_id }} -f deploy/compose.demo.yml down --timeout 30
+          fi
+      - name: Upload nonsecret results only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verification-results
+          retention-days: 7
+          path: |
+            AllInOneStocks/build/test-results/test/TEST-*.xml
+            artifacts/audit/publication-audit.json
+            artifacts/audit/public-files.txt
+            artifacts/demo/smoke-results.json
+            artifacts/demo/restart-results.json
+            artifacts/stomp-results.json
+            artifacts/chart/chart-results.json
+            artifacts/chart/indicators-results.json
+            artifacts/frontend/chart-tests.log
+            artifacts/frontend/format-tests.log
+            artifacts/frontend/insights-tests.log
+            artifacts/insights-results.json
+            artifacts/kis-readonly-results.json
+            artifacts/edge-https.json
+            artifacts/edge-https.stomp.json
+            artifacts/paper/dependency-recovery.json
+            artifacts/kis-https.json
+            artifacts/frontend/kis-tests.log
+            artifacts/frontend/paper-tests.log
+            artifacts/paper/quote-results.json
+            artifacts/paper/quote-restart.json
+            artifacts/paper/schedule-results.json
+            artifacts/paper/paper-results.json
+            artifacts/paper/paper-restart.json
+            artifacts/paper/migration.json
+            artifacts/paper/bounded-wire.json
+            artifacts/paper/information-wire.json
+            artifacts/paper/wire-finance.json
+            artifacts/paper/features.json
+            artifacts/paper/multi-checks.json
+            artifacts/paper/image-check.json
+            artifacts/paper/packaged-denial.json
+            artifacts/paper/gate-b-mysql.json
+            artifacts/paper/websocket-shutdown.json
+            artifacts/paper/mount-rehearsal.json
+          if-no-files-found: warn

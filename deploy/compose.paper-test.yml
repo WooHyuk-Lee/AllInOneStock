@@ -1,0 +1,7 @@
+# Test classes are supplied only by the disposable integration runner.
+services:
+  backend:
+    volumes:
+      - ${PAPER_TEST_OUTPUT:?Set a disposable output directory}/classes:/fixture-classes:ro
+      - ${PAPER_TEST_OUTPUT:?Set a disposable output directory}/controls:/fixture-controls:ro
+    entrypoint: ["java", "-XX:MaxRAMPercentage=65", "-Dloader.path=/fixture-classes", "-cp", "/app/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher", "--spring.config.location=file:/app/config.yml", "--spring.profiles.active=paper-b-fixture"]

@@ -1,0 +1,9 @@
+# Opt-in public statistics egress for an isolated DEMO project only.
+# No secret, paid provider, KIS or LIVE-order enabling here.
+services:
+  backend:
+    environment:
+      SPRING_APPLICATION_JSON: '{"insights":{"public-enabled":true}}'
+    networks: [data, web, insights_egress]
+networks:
+  insights_egress: {}

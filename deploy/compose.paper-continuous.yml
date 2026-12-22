@@ -1,0 +1,41 @@
+# Explicitly selected by the operator, after reviewing this release. No grant in the image.
+services:
+  frontend:
+    image: ${PAPER_FRONTEND_IMAGE:?Pin the reviewed frontend image ID}
+    pull_policy: never
+  backend:
+    image: ${PAPER_SERVICE_IMAGE:?Pin the reviewed backend image ID}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      SERVICE_SURFACE: PAPER
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/gate-b-keys.properties
+      SPRING_APPLICATION_JSON: >-
+        {"market":{"mode":"DEMO","live":{"orders-enabled":false}},"paper":{"policy":"QUOTE_SIMULATION","financial-symbols":"005930,000660","gate-b":{"image":"${PAPER_SERVICE_IMAGE}"}},
+         "kis":{"readonly":{"enabled":true,"environment":"REAL","multi-symbol":true,"multi-execution":true,
+         "quote-continuity":true,"day-operation":true,"continuous-paper":true,"review-symbols":"005930,000660",
+         "websocket":true,"allow-plaintext-websocket":true,"gate-control-dir":"/run/gate-b-ledger","reviewed-day-file":"/run/paper-review/calendar"}}}
+    volumes:
+      - type: bind
+        source: ../docs/paper-b/multi-live-gate/operator/keys.private.properties
+        target: /run/gate-b-keys.properties
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../docs/phase06a/continuity/closeout/private-final/ledger
+        target: /run/gate-b-ledger
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../docs/paper-b/multi-live-gate/operator/ledger
+        target: /run/paper-origin
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../docs/phase06a/continuity/closeout/private-final/continuous
+        target: /run/paper-review
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [data, web, paper_egress]
+networks:
+  paper_egress: {}
+  edge: {internal: true}

@@ -1,0 +1,14 @@
+# Apply to the HTTP or HTTPS frontend in a new project. No backend host port.
+services:
+  frontend:
+    volumes:
+      - type: bind
+        source: ./ops-http.conf
+        target: /etc/nginx/ops/http/limits.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./ops-server.conf
+        target: /etc/nginx/ops/server/limits.conf
+        read_only: true
+        bind: {create_host_path: false}

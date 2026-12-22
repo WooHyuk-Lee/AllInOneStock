@@ -1,0 +1,21 @@
+# Only for a separately approved date. Create the backend stopped, inspect it, then authorize.
+services:
+  backend:
+    image: ${GATE_B_IMAGE:?Pin the verified backend image ID}
+    restart: "no"
+    environment:
+      SERVICE_SURFACE: PAPER
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/gate-b-keys.properties
+      SPRING_APPLICATION_JSON: >-
+        {"paper":{"policy":"QUOTE_SIMULATION","gate-b":{"image":"${GATE_B_IMAGE}"}},
+         "kis":{"readonly":{"enabled":true,"environment":"REAL","symbol":"005930","gate-a":true,
+         "gate-b":true,"session-seconds":600,"rest-budget":2,"websocket":true,"allow-plaintext-websocket":true,
+         "gate-date":"${GATE_B_DATE:?KST date}","gate-session-id":"${GATE_B_ID:?New approval UUID}",
+         "gate-control-dir":"/run/gate-b-ledger","reviewed-day-file":"/run/gate-b/review.json"}}}
+    volumes:
+      - ../docs/paper-b/live-gate-b/operator/keys.private.properties:/run/gate-b-keys.properties:ro
+      - ../docs/paper-b/live-gate-b/operator/session:/run/gate-b:ro
+      - ../docs/paper-b/live-gate-b/operator/ledger:/run/gate-b-ledger:rw
+    networks: [data, web, gate_b_egress]
+networks:
+  gate_b_egress: {}

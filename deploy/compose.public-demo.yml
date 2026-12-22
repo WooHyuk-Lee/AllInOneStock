@@ -1,0 +1,30 @@
+# Last overlay after demo + operations + release-off. Use a fresh, dedicated project.
+services:
+  backend:
+    environment:
+      SERVICE_SURFACE: DEMO
+      DEMO_ORIGIN: https://${PUBLIC_HOST:?Set the certificate DNS hostname}
+      SERVER_FORWARD_HEADERS_STRATEGY: none
+      KIS_READONLY_ENABLED: "false"
+      INSIGHTS_PUBLIC_ENABLED: "false"
+      INSIGHTS_NAVER_ENABLED: "false"
+      INSIGHTS_FRED_ENABLED: "false"
+      INSIGHTS_ECOS_ENABLED: "false"
+  frontend:
+    ports: !override
+      - "${PUBLIC_BIND_ADDRESS:-127.0.0.1}:80:8081"
+      - "${PUBLIC_BIND_ADDRESS:-127.0.0.1}:443:8443"
+    volumes:
+      - ./nginx.https.conf:/etc/nginx/edge.template:ro
+      - ${DEMO_TLS_CERT:?Mount the server chain}:/run/tls/server.crt:ro
+      - ${DEMO_TLS_KEY:?Mount the server key}:/run/tls/server.key:ro
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set the certificate DNS hostname}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        case "$$PUBLIC_HOST" in ''|*[!a-z0-9.-]*|.*|-*|*..*|*.) exit 64 ;; esac
+        sed -e "s/localhost:18443/$$PUBLIC_HOST/g" -e "s/server_name localhost;/server_name $$PUBLIC_HOST;/" /etc/nginx/edge.template > /tmp/edge.conf
+        exec nginx -c /tmp/edge.conf -g 'daemon off;'
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/healthz"]

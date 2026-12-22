@@ -1,0 +1,29 @@
+spring:
+  config:
+    import: optional:classpath:/application-secret.yml # 파일이 없어도 에러 안 나게 optional 처리
+
+  profiles:
+    include: secret # secret 파일 설정을 가져옴
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/allinonestocks?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul
+    username: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # password는 secret 파일에
+
+  jpa:
+    hibernate:
+      ddl-auto: validate # 스키마 변경은 검토·백업 후 명시적 SQL로 적용
+    properties:
+      hibernate:
+        format_sql: true # 로그 예쁘게 출력
+        show_sql: true
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+logging:
+  level:
+    org.hibernate.SQL: debug

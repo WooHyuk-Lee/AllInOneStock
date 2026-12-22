@@ -1,0 +1,26 @@
+# Test-only configuration. No imports, real credentials, file DBs or Docker volumes.
+spring:
+  datasource:
+    url: jdbc:h2:mem:phase01;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: true
+  data:
+    redis:
+      repositories:
+        enabled: false
+jwt:
+  # Public test fixture only. Never use outside tests.
+  secret: cGhhc2UwMS10ZXN0LW9ubHktc2VjcmV0LWtleS0zMi1ieXRlcw==
+  expiration-time: 60000
+logging:
+  level:
+    root: WARN
+
+# Existing DEMO API regression suite runs on the independent development surface.
+service:
+  surface: DEMO

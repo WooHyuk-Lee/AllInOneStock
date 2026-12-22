@@ -1,0 +1,57 @@
+.insights-layout{display:grid;grid-template-columns:168px minmax(0,1fr);gap:32px}.insights-sidebar{padding-top:8px}.insights-sidebar nav{display:grid;gap:8px;margin:18px 0 28px}.insights-sidebar nav a{padding:12px;border-radius:10px;color:#52627b;font-weight:600}.insights-sidebar nav a.active{background:#e7efff;color:#1d4ed8}.insights-sidebar>p:last-child{color:#697990;font-size:13px;line-height:1.7}.insights-body{min-width:0}.insights-body h1{font-size:30px;letter-spacing:-1px}.insight-readonly{font-size:12px;padding:6px 10px;background:#e8eef8;color:#385077;border-radius:6px;white-space:nowrap}.insight-intro{background:#edf3ff;border:1px solid #d5e3fc;padding:18px 22px;border-radius:12px;line-height:1.65;color:#2e4974}.insight-intro p{font-size:13px;margin-top:4px}.insight-tabs{display:flex;border-bottom:1px solid #d7dfec;margin-top:24px;gap:24px}.insight-tabs button{padding:16px 6px;border-bottom:3px solid transparent;color:#61718a;font-weight:700;white-space:nowrap}.insight-tabs button[aria-selected=true]{color:#1d4ed8;border-color:#1d4ed8}.insight-filters{display:flex;gap:14px;align-items:end;margin:22px 0;flex-wrap:wrap}.insight-filters label{display:grid;gap:6px;font-size:12px;font-weight:600;color:#566680}.insight-filters select{min-width:140px;border:1px solid #cbd5e1;padding:10px 32px 10px 12px;background:white;border-radius:8px;color:#1f304c}.insight-filters>button{margin-left:auto}.insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.insight-card{border:1px solid #e0e6ef;background:white;border-radius:14px;padding:24px;min-width:0;display:flex;flex-direction:column}.insight-card-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:#64748b;margin-bottom:16px;flex-wrap:wrap}.insight-badge{padding:4px 7px;border-radius:5px;background:#edf1f6;color:#53627a;font-weight:600;white-space:nowrap}.state-ok{background:#e8f4f0;color:#19624d}.state-stale,.state-unavailable{background:#fff3dc;color:#825315}.insight-card h2{font-size:17px;font-weight:700}.insight-value{font-size:31px;font-variant-numeric:tabular-nums;letter-spacing:-.5px;margin-top:15px;font-weight:750;overflow-wrap:anywhere}.insight-value>span{font-size:12px;color:#61718a;font-weight:500;letter-spacing:0}.insight-period{font-size:12px;color:#64748b;margin-top:5px}.insight-comparison{display:flex;gap:5px;flex-direction:column;font-size:12px;margin-top:14px;color:#52627b}.insight-comparison strong{color:#263a59;font-variant-numeric:tabular-nums}.insight-status-note{background:#f7f8fb;padding:10px 12px;border-radius:6px;font-size:12px;color:#70552e;line-height:1.6;margin-top:14px;overflow-wrap:anywhere}.insight-trend{margin:22px 0 16px}.insight-trend figcaption{display:flex;gap:8px;justify-content:space-between;font-size:11px;color:#63738b}.insight-trend figcaption span{font-size:10px}.insight-trend svg{width:100%;height:auto;display:block;margin-top:8px}.trend-dates{display:flex;justify-content:space-between;color:#7a879a;font-size:10px}.insight-chart-empty{min-height:100px;display:grid;place-items:center;color:#8794a7;font-size:12px;border-top:1px dashed #e4e9f2;border-bottom:1px dashed #e4e9f2;margin:20px 0}.insight-description{font-size:12px;line-height:1.8;color:#61718a}.insight-source{font-size:12px;color:#285fbb;border-top:1px solid #edf0f5;padding-top:14px;margin-top:auto;overflow-wrap:anywhere}.insight-provenance{font-size:11px;color:#6b7a90;margin:16px 0;line-height:1.7}.insight-provenance dl{display:grid;grid-template-columns:95px minmax(0,1fr);gap:5px;margin:10px 0}.insight-provenance dd{overflow-wrap:anywhere}.insight-trend details{font-size:11px;color:#576a87;margin-top:10px}summary{cursor:pointer}.insight-table-wrap{max-height:220px;overflow:auto;margin-top:12px}.insight-table-wrap table{width:100%;font-size:11px}.insight-table-wrap td,.insight-table-wrap th{padding:6px;text-align:right}.insight-table-wrap td:first-child,.insight-table-wrap th:first-child{text-align:left}.insight-news{padding:28px;background:white;border:1px solid #e0e6ef;border-radius:14px}.insight-news-empty{text-align:center;padding:46px 12px;line-height:1.9}.insight-news-empty>span{display:block;font-size:34px;color:#8b9bb1;margin-bottom:12px}.insight-news-empty h3{font-size:17px;color:#344761}.insight-news-empty p{font-size:13px;color:#718097;margin:10px 0 20px}.insight-news-empty a{font-size:13px;color:#2563eb}.insight-footnote{color:#738198;font-size:11px;line-height:1.7;margin-top:24px}.insight-articles{list-style:decimal;padding-left:20px}.insight-articles li{padding:20px 0;border-bottom:1px solid #edf0f5;line-height:1.6}.insight-articles a{font-weight:650;color:#263c60;overflow-wrap:anywhere}.insight-articles p{font-size:11px;color:#718097;margin-top:8px}.mobile-break{display:none}
+@media(max-width:1000px){.insights-layout{grid-template-columns:1fr;gap:20px}.insights-sidebar{padding:0}.insights-sidebar>.eyebrow,.insights-sidebar>p:last-child{display:none}.insights-sidebar nav{display:flex;flex-wrap:wrap;margin:0;gap:4px}.insights-sidebar nav a{padding:8px 12px;font-size:12px}.insight-card{padding:20px}.header-inner{gap:20px}}
+@media(max-width:600px){.insight-grid{grid-template-columns:1fr}.insights-body h1{font-size:25px}.insight-tabs{gap:10px;justify-content:space-between}.insight-tabs button{font-size:13px;padding:14px 3px}.insight-filters{gap:10px}.insight-filters label{flex:1;min-width:110px}.insight-filters select{min-width:0;width:100%;font-size:13px}.insight-filters>button{width:100%;margin-left:0}.insight-intro{padding:16px}.insight-intro strong{font-size:13px}.insight-intro p{font-size:12px}.insight-news{padding:20px}.insight-news .section-heading{flex-wrap:wrap;gap:8px}.mobile-break{display:block}}
+
+.insight-fred-range{padding:1.4rem;margin:0 0 1.25rem;border:1px solid #ccd9ec;border-radius:1rem;background:#f2f6fc;color:#334155}.insight-fred-range h2{font-size:1.15rem;font-weight:700}.insight-range-value{font-size:1.9rem;font-weight:750;color:#1e3a68;font-variant-numeric:tabular-nums;margin:.75rem 0}.insight-fred-range p{overflow-wrap:anywhere}.insight-fred-range a{text-decoration:underline}
+
+.insight-fetch-state { padding: 14px 16px; margin: 12px 0; border: 1px solid #dbe3ed; background: #f8fafc; border-radius: 12px; overflow-wrap: anywhere; }
+.insight-fetch-state p { margin: 0 0 8px; color: #42516b; font-size: .875rem; }
+.insight-fetch-state [role="alert"] { color: #8c381d; }
+
+.insight-intro summary { color: #354e74; font-size: 14px; }
+.insight-intro[open] p { margin-top: 8px; }
+.insight-articles { list-style: none; padding: 0; }
+.insight-articles li { padding: 14px 0; }
+.insight-articles a:focus-visible, .insight-articles a:hover { text-decoration: underline; }
+.insight-fetch-state { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; }
+.insight-fetch-state p { margin: 0; }
+.insight-fetch-state button { margin-left: auto; }
+.insight-fetch-state [role="alert"] { flex-basis: 100%; }
+
+.insights-body .page-heading { margin-bottom: 12px; }
+.insights-body .insight-tabs { margin-top: 0; }
+.insights-body .insight-filters { margin: 18px 0; }
+.insights-body .insight-intro {
+  margin-top: 18px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: #53657e;
+  font-size: 13px;
+}
+.insights-body .insight-fetch-state {
+  padding: 0;
+  margin: 0 0 14px;
+  background: transparent;
+  border: none;
+  min-height: 0;
+}
+.insight-fetch-state p { font-size: 13px; }
+.insight-fetch-state button { margin-left: auto; }
+.insight-fetch-state p[role="alert"] { color: #a63722; }
+.insight-news:has(> .insight-fetch-state > button:only-child) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+.insight-news .section-heading:has(+ .insight-fetch-state > button:only-child),
+.insight-news .insight-fetch-state:has(> button:only-child) { margin: 0; }
+.insight-news > :nth-child(n+3) { grid-column: 1 / -1; }
+.insight-fred-range .range-missing { color: #4a5d78; margin-top: 12px; font-weight: 650; }
+.insights-body .insight-card { padding: 20px; }
+@media(max-width: 600px) {
+  .insights-body .insight-card { padding: 16px; }
+  .insights-body .insight-tabs { justify-content: space-between; gap: 4px; }
+  .insights-body .insight-filters { margin: 14px 0; }
+}

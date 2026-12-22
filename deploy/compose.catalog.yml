@@ -1,0 +1,13 @@
+# Optional local PAPER catalog import. Mount a completed two-market snapshot.
+services:
+  backend:
+    environment:
+      CATALOG_INPUT_DIRECTORY: /catalog-input
+      CATALOG_IMPORT_ON_START: ${CATALOG_IMPORT_ON_START:-false}
+    volumes:
+      - type: bind
+        source: ${CATALOG_SNAPSHOT_DIR:?Set a private absolute snapshot directory}
+        target: /catalog-input
+        read_only: true
+        bind:
+          create_host_path: false

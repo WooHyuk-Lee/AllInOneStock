@@ -1,0 +1,16 @@
+# Local TLS rehearsal. Supply PEM files outside the Docker build context.
+services:
+  backend:
+    environment:
+      DEMO_ORIGIN: https://localhost:18443
+      SERVER_FORWARD_HEADERS_STRATEGY: none
+  frontend:
+    ports: !override
+      - 127.0.0.1:18081:8081
+      - 127.0.0.1:18443:8443
+    volumes:
+      - ./nginx.https.conf:/etc/nginx/nginx.conf:ro
+      - ${DEMO_TLS_CERT:?Set the local localhost certificate path}:/run/tls/server.crt:ro
+      - ${DEMO_TLS_KEY:?Set the local private key path}:/run/tls/server.key:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/healthz"]

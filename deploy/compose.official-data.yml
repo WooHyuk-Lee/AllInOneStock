@@ -1,0 +1,11 @@
+# Explicit opt-in. Keep the base DEMO configuration and separate its data volumes.
+# Mount credentials read-only; never put them in an image or frontend environment.
+services:
+  backend:
+    environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/secrets/insights.properties
+    volumes:
+      - ./application-local-insights.properties:/run/secrets/insights.properties:ro
+    networks: [data, web, insights_egress]
+networks:
+  insights_egress: {}

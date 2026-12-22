@@ -1,0 +1,6 @@
+# Apply over compose.demo.yml with a fresh project and volumes.
+# This selects the user service. Market data credentials and execution grants remain separate.
+services:
+  backend:
+    environment:
+      SERVICE_SURFACE: PAPER
